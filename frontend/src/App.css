@@ -1,0 +1,609 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.game {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  min-height: 600px;
+  overflow: hidden;
+  background: #78c9ed;
+  font-family: Georgia, serif;
+  color: white;
+}
+
+/* Magical blue sky */
+.sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 65%, #fff8df 0%, transparent 35%),
+    linear-gradient(
+      180deg,
+      #1265a3 0%,
+      #399bd0 38%,
+      #91d5f0 72%,
+      #e6f8ff 100%
+    );
+}
+
+.moon {
+  position: absolute;
+  top: 12%;
+  right: 16%;
+  color: #fff5d8;
+  font-size: 55px;
+  text-shadow: 0 0 35px white;
+}
+
+.stars {
+  position: absolute;
+  top: 12%;
+  left: 15%;
+  color: #fff5ce;
+  font-size: 20px;
+  letter-spacing: 20px;
+  animation: twinkle 3s infinite alternate;
+}
+
+/* Fluffy clouds */
+.cloud {
+  position: absolute;
+  color: #fff;
+  font-size: 110px;
+  opacity: 0.85;
+  filter: drop-shadow(0 12px 15px #326b8a55);
+  animation: cloudMove 24s linear infinite;
+}
+
+.cloud-one {
+  top: 32%;
+  left: -10%;
+}
+
+.cloud-two {
+  top: 52%;
+  right: -10%;
+  font-size: 155px;
+  animation-delay: -7s;
+}
+
+.cloud-three {
+  top: 20%;
+  left: 65%;
+  font-size: 85px;
+  animation-delay: -13s;
+}
+
+.cloud-four {
+  top: 65%;
+  left: 10%;
+  font-size: 105px;
+  animation-delay: -17s;
+}
+
+@keyframes cloudMove {
+  from {
+    transform: translateX(-10vw);
+  }
+  to {
+    transform: translateX(120vw);
+  }
+}
+
+@keyframes twinkle {
+  from { opacity: 0.4; }
+  to { opacity: 1; }
+}
+
+/* Floating gifts */
+.floating-gift {
+  position: absolute;
+  font-size: 36px;
+  filter: drop-shadow(0 0 12px #fff0a0);
+  animation: giftFloat 4s ease-in-out infinite;
+}
+
+.gift-one {
+  top: 37%;
+  left: 20%;
+}
+
+.gift-two {
+  top: 53%;
+  right: 18%;
+  animation-delay: -1.5s;
+}
+
+.gift-three {
+  top: 24%;
+  left: 48%;
+  animation-delay: -2.5s;
+}
+
+@keyframes giftFloat {
+  0%, 100% {
+    transform: translateY(0) rotate(-8deg);
+  }
+  50% {
+    transform: translateY(-22px) rotate(8deg);
+  }
+}
+
+/* Game information */
+.hud {
+  position: absolute;
+  z-index: 5;
+  top: 25px;
+  left: 35px;
+  right: 35px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand {
+  font-size: 25px;
+  font-weight: bold;
+  letter-spacing: 3px;
+  text-shadow: 0 2px 12px #122b43;
+}
+
+.brand span {
+  color: #ffdf94;
+}
+
+.stats {
+  display: flex;
+  gap: 12px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 20px;
+  border: 1px solid #ffffff50;
+  border-radius: 14px;
+  background: #102b4b66;
+  backdrop-filter: blur(10px);
+}
+
+.stat span {
+  font: 10px Arial, sans-serif;
+  letter-spacing: 1px;
+}
+
+.stat strong {
+  font-size: 20px;
+  color: #ffe5a7;
+}
+
+/* Flying camera view */
+.flight-view {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.flight-message {
+  position: absolute;
+  top: 18%;
+  width: 100%;
+  text-align: center;
+  text-shadow: 0 3px 20px #17334d;
+}
+
+.flight-message span {
+  font: 11px Arial, sans-serif;
+  letter-spacing: 5px;
+  color: #fff0c7;
+}
+
+.flight-message h1 {
+  margin-top: 12px;
+  font-size: clamp(25px, 4vw, 45px);
+  font-weight: normal;
+}
+
+.horizon-glow {
+  position: absolute;
+  width: 65%;
+  height: 25%;
+  bottom: 22%;
+  left: 17.5%;
+  border-radius: 50%;
+  background: #fff8df;
+  filter: blur(80px);
+  opacity: 0.5;
+}
+
+/* Reindeer positioning */
+.reindeer-team {
+  position: absolute;
+  z-index: 4;
+  bottom: 13%;
+  left: 50%;
+  display: flex;
+  align-items: flex-end;
+  gap: 45px;
+  transform: translateX(-50%);
+  transition: transform 0.25s ease;
+}
+
+.reindeer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.deer-body {
+  font-size: clamp(85px, 12vw, 145px);
+  filter: drop-shadow(0 10px 12px #18334d77);
+}
+
+.antlers {
+  position: absolute;
+  top: -12px;
+  font-size: 30px;
+  color: #59412e;
+  z-index: 2;
+}
+
+.reindeer-right {
+  transform: scaleX(-1);
+}
+
+/* Sleigh foreground */
+.reindeer-reins {
+  position: absolute;
+  z-index: 3;
+  bottom: 21%;
+  left: 50%;
+  width: 32%;
+  height: 15%;
+  border-left: 3px solid #81552d;
+  border-right: 3px solid #81552d;
+  transform: translateX(-50%);
+  opacity: 0.8;
+}
+
+.sleigh-edge {
+  position: absolute;
+  z-index: 5;
+  bottom: -5%;
+  left: -10%;
+  width: 120%;
+  height: 17%;
+  border-radius: 50% 50% 0 0;
+  background: linear-gradient(180deg, #a83a32, #501c28);
+  border-top: 8px solid #e5b66d;
+  box-shadow: 0 -12px 35px #18334d77;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+}
+
+.sleigh-edge span {
+  font-size: 25px;
+}
+
+.sleigh-label {
+  font: bold 12px Arial, sans-serif;
+  letter-spacing: 4px;
+  color: #ffe5a7;
+}
+
+/* Controls */
+.controls {
+  position: absolute;
+  z-index: 8;
+  bottom: 35px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 25px;
+}
+
+.controls button,
+.pause-overlay button {
+  border: 1px solid #ffffff80;
+  background: #173e60cc;
+  color: white;
+  border-radius: 50%;
+  width: 55px;
+  height: 55px;
+  font-size: 27px;
+  cursor: pointer;
+}
+
+.controls button:hover,
+.pause-overlay button:hover {
+  background: #a83a32;
+}
+
+.controls button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.control-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-family: Arial, sans-serif;
+}
+
+.control-info strong {
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+
+.control-info span {
+  font-size: 10px;
+}
+
+/* Camera status */
+.camera-status {
+  position: absolute;
+  z-index: 8;
+  bottom: 25px;
+  right: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 10px Arial, sans-serif;
+  letter-spacing: 1px;
+}
+
+.camera-error {
+  max-width: 340px;
+  color: #ffb0a8;
+  font: 12px/1.4 Arial, sans-serif;
+  letter-spacing: 0;
+}
+
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffd36b;
+  box-shadow: 0 0 10px #ffd36b;
+}
+
+/* Lane indicator */
+.lane-indicator {
+  position: absolute;
+  z-index: 8;
+  top: 50%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+}
+
+.lane-indicator span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffffff55;
+}
+
+.lane-indicator .active-lane {
+  background: #ffe5a7;
+  box-shadow: 0 0 12px #fff;
+}
+
+/* Pause */
+.pause-button {
+  position: absolute;
+  z-index: 10;
+  top: 100px;
+  right: 35px;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #ffffff70;
+  border-radius: 50%;
+  background: #173e60cc;
+  color: white;
+  cursor: pointer;
+}
+
+.pause-overlay {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  background: #102b4bcc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 25px;
+}
+
+.pause-overlay h2 {
+  font-size: 35px;
+}
+
+.pause-overlay button {
+  width: auto;
+  height: auto;
+  padding: 15px 25px;
+  border-radius: 25px;
+  font-size: 13px;
+}
+
+/* Christmas Gift Basket */
+.gift-basket {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+  width: 110px;
+  height: 55px;
+  background: linear-gradient(180deg, #d99b45, #92501f);
+  border: 4px solid #f5ce83;
+  border-radius: 12px 12px 30px 30px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  z-index: 5;
+}
+
+.gift-basket span {
+  font-size: 23px;
+}
+
+/* Small screens */
+@media (max-width: 650px) {
+  .hud {
+    left: 12px;
+    right: 12px;
+    top: 15px;
+  }
+
+  .brand {
+    font-size: 16px;
+  }
+
+  .stat {
+    padding: 8px;
+  }
+
+  .stats {
+    gap: 5px;
+  }
+
+  .controls {
+    bottom: 25px;
+    gap: 12px;
+  }
+
+  .camera-status {
+    display: none;
+  }
+}
+
+.cloud-obstacle {
+  position: absolute;
+  z-index: 5;
+  transform: translateX(-50%);
+  font-size: 65px;
+  filter: drop-shadow(0 8px 12px rgba(30, 70, 110, 0.3));
+  pointer-events: none;
+  transition: top 0.05s linear;
+}
+/* Christmas Start Screen */
+.start-overlay {
+  z-index: 30;
+  background:
+    radial-gradient(circle at center, #fff5d633, transparent 55%),
+    linear-gradient(180deg, #082e55dd, #102b4bee);
+  text-align: center;
+}
+
+.start-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 25px;
+}
+
+.start-icon {
+  font-size: 75px;
+  filter: drop-shadow(0 0 20px #ffe5a7);
+}
+
+.start-subtitle {
+  font: 13px Arial, sans-serif;
+  letter-spacing: 6px;
+  color: #ffe5a7;
+}
+
+.start-content h1 {
+  font-size: clamp(40px, 7vw, 75px);
+  letter-spacing: 7px;
+  color: #ffe5a7;
+  text-shadow: 0 5px 25px #0008;
+}
+
+.start-description {
+  font-size: 17px;
+}
+
+.start-instructions {
+  font: 15px/2 Arial, sans-serif;
+  margin: 10px 0;
+}
+
+.start-camera-setup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 460px;
+}
+
+.start-camera-setup p {
+  margin: 0;
+  font: 14px/1.5 Arial, sans-serif;
+}
+
+.start-camera-setup strong {
+  font: bold 12px Arial, sans-serif;
+  letter-spacing: 1px;
+}
+
+.start-camera-setup .camera-setup-title {
+  color: #ffe5a7;
+  font-size: 15px;
+}
+
+.start-play-label {
+  color: #ffe5a7;
+  font: bold 12px Arial, sans-serif;
+  letter-spacing: 1px;
+}
+
+.start-content button {
+  width: auto;
+  height: auto;
+  padding: 16px 38px;
+  border-radius: 35px;
+  background: linear-gradient(135deg, #f4c66d, #b83b35);
+  border: 2px solid #ffe5a7;
+  font-weight: bold;
+  letter-spacing: 2px;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.start-content .camera-setup-button {
+  padding: 15px 30px;
+  border-color: #fff0b8;
+  background: linear-gradient(135deg, #ffe9a6, #f4c66d);
+  box-shadow: 0 0 20px #ffd36b99;
+  color: #173e60;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+}
+
+.start-content button:hover {
+  transform: scale(1.08);
+}
+
+.start-content button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
