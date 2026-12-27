@@ -1,11 +1,21 @@
-import { useEffect, useState } from "react";
-import { getHandLane } from "./game/handControl.js";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  getApiBaseUrl,
+  getHandLane,
+  sendHandFrame,
+} from "./game/handControl.js";
 import "./App.css";
 
 function getCameraErrorMessage(error) {
   const message = error instanceof Error ? error.message : "Camera request failed";
   if (message.toLowerCase().includes("fetch")) {
-    return "Cannot reach the camera service. Start the backend and try again.";
+    return "Cannot reach the hand-tracking service. Check its deployment and URL.";
+  }
+  if (error?.name === "NotAllowedError" || message === "Permission denied") {
+    return "Allow camera access in your browser, then try again.";
+  }
+  if (error?.name === "NotFoundError") {
+    return "No camera was found on this device.";
   }
   return message;
 }
@@ -26,6 +36,19 @@ function App() {
   const [handControl, setHandControl] = useState(false);
   const [cameraStatus, setCameraStatus] = useState("OFF");
   const [cameraError, setCameraError] = useState("");
+  const cameraStreamRef = useRef(null);
+  const cameraVideoRef = useRef(null);
+  const cameraCanvasRef = useRef(null);
+  const cameraSessionRef = useRef(null);
+
+  const stopLocalCamera = useCallback(() => {
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+    cameraStreamRef.current = null;
+    cameraSessionRef.current = null;
+    if (cameraVideoRef.current) {
+      cameraVideoRef.current.srcObject = null;
+    }
+  }, []);
 
   const moveLeft = () => {
     if (playing) {
@@ -39,46 +62,47 @@ function App() {
     }
   };
 
-  // Start and stop webcam
+  // Start and stop the player's browser camera.
   const toggleHandControl = async () => {
     if (handControl) {
-      try {
-        const response = await fetch("http://127.0.0.1:5000/stop-camera", {
-          method: "POST",
-        });
-        if (!response.ok) {
-          throw new Error("Camera could not stop");
-        }
-        setHandControl(false);
-        setCameraStatus("OFF");
-        setCameraError("");
-      } catch (error) {
-        console.error("Camera stop error:", error);
-        setHandControl(false);
-        setCameraStatus("CAMERA ERROR");
-        setCameraError(getCameraErrorMessage(error));
-      }
+      stopLocalCamera();
+      setHandControl(false);
+      setCameraStatus("OFF");
+      setCameraError("");
       return;
     }
 
+    let stream;
     try {
       setCameraStatus("CONNECTING...");
       setCameraError("");
 
-      const response = await fetch(
-        "http://127.0.0.1:5000/start-camera",
-        { method: "POST" }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Camera could not start");
+      const apiBaseUrl = getApiBaseUrl();
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Camera access requires HTTPS or a supported browser.");
       }
 
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: "user",
+          width: { ideal: 320 },
+          height: { ideal: 240 },
+        },
+      });
+      cameraStreamRef.current = stream;
+      cameraSessionRef.current = crypto.randomUUID();
+      cameraVideoRef.current.srcObject = stream;
+      await cameraVideoRef.current.play();
+
+      const response = await fetch(`${apiBaseUrl}/health`);
+      if (!response.ok) {
+        throw new Error("Hand-tracking service is not healthy.");
+      }
       setHandControl(true);
       setCameraStatus("CONNECTED");
     } catch (error) {
+      if (stream) stopLocalCamera();
       console.error("Camera error:", error);
       setCameraStatus("CAMERA ERROR");
       setCameraError(getCameraErrorMessage(error));
@@ -104,7 +128,7 @@ function App() {
     };
   }, [playing]);
 
-  // Hand tracking controls
+  // Send each player's camera frames to the stateless MediaPipe image endpoint.
   useEffect(() => {
     if (!handControl || !playing) return;
 
@@ -113,14 +137,40 @@ function App() {
 
     const detectHand = async () => {
       try {
-        const response = await fetch(
-          "http://127.0.0.1:5000/hand-position"
-        );
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data.error || "Hand tracking request failed");
+        const video = cameraVideoRef.current;
+        const canvas = cameraCanvasRef.current;
+        if (!video || !canvas || video.videoWidth === 0) {
+          throw new Error("Camera is not ready. Try enabling hand control again.");
         }
 
+        const width = Math.min(video.videoWidth, 320);
+        const height = Math.round((video.videoHeight / video.videoWidth) * width);
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Could not capture a camera frame.");
+
+        context.save();
+        context.translate(width, 0);
+        context.scale(-1, 1);
+        context.drawImage(video, 0, 0, width, height);
+        context.restore();
+
+        const frame = await new Promise((resolve, reject) => {
+          canvas.toBlob(
+            (blob) => {
+              if (blob) resolve(blob);
+              else reject(new Error("Could not encode a camera frame."));
+            },
+            "image/jpeg",
+            0.7
+          );
+        });
+        const data = await sendHandFrame(
+          getApiBaseUrl(),
+          cameraSessionRef.current,
+          frame
+        );
         if (data.detected) {
           setLane(getHandLane(data.x));
         }
@@ -130,11 +180,7 @@ function App() {
         setCameraStatus("CAMERA ERROR");
         setCameraError(getCameraErrorMessage(error));
         setHandControl(false);
-        fetch("http://127.0.0.1:5000/stop-camera", {
-          method: "POST",
-        }).catch((stopError) => {
-          console.error("Camera cleanup error:", stopError);
-        });
+        stopLocalCamera();
         return;
       }
 
@@ -149,7 +195,7 @@ function App() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [handControl, playing]);
+  }, [handControl, playing, stopLocalCamera]);
 
   // Generate and move gifts and cloud obstacles
   useEffect(() => {
@@ -268,14 +314,10 @@ function App() {
     }
   }, [lives]);
 
-  // Stop camera when component is removed
+  // Stop the local camera when the component is removed.
   useEffect(() => {
     return () => {
-      fetch("http://127.0.0.1:5000/stop-camera", {
-        method: "POST",
-      }).catch((error) => {
-        console.error("Camera cleanup error:", error);
-      });
+      cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
 
@@ -294,6 +336,15 @@ function App() {
 
   return (
     <main className="game">
+      <video
+        ref={cameraVideoRef}
+        autoPlay
+        muted
+        playsInline
+        aria-hidden="true"
+        style={{ display: "none" }}
+      />
+      <canvas ref={cameraCanvasRef} style={{ display: "none" }} />
       <div className="sky">
         <div className="moon">☾</div>
         <div className="stars">✦　·　✧　　✦　·　✧</div>

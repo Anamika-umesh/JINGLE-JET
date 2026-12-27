@@ -3,24 +3,43 @@ import logging
 import os
 import threading
 import time
+import uuid
 
 import cv2
 import mediapipe as mp
-from flask import Flask, jsonify
+import numpy as np
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
 
 app = Flask(__name__)
-CORS(
-    app,
-    origins=[
+app.config["MAX_CONTENT_LENGTH"] = 512 * 1024
+
+
+def _allowed_origins():
+    configured_origins = os.getenv("ALLOWED_ORIGINS", "")
+    if configured_origins.strip():
+        return [
+            origin.strip().rstrip("/")
+            for origin in configured_origins.split(",")
+            if origin.strip()
+        ]
+
+    return [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:5174",
         "http://127.0.0.1:5174",
-    ],
+    ]
+
+
+CORS(
+    app,
+    origins=_allowed_origins(),
+    methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Session-ID"],
 )
 
 
@@ -50,10 +69,13 @@ MODEL_PATH = _windows_short_path(
     )
 )
 
-camera_lock = threading.Lock()
-camera = None
-landmarker = None
-last_timestamp_ms = 0
+hand_landmarker = None
+hand_lock = threading.Lock()
+player_sessions = {}
+SESSION_IDLE_SECONDS = 30 * 60
+MAX_PLAYER_SESSIONS = 1000
+MAX_FRAME_WIDTH = 640
+MAX_FRAME_HEIGHT = 480
 
 
 def _create_landmarker():
@@ -64,7 +86,7 @@ def _create_landmarker():
 
     options = vision.HandLandmarkerOptions(
         base_options=python.BaseOptions(model_asset_path=MODEL_PATH),
-        running_mode=vision.RunningMode.VIDEO,
+        running_mode=vision.RunningMode.IMAGE,
         num_hands=1,
         min_hand_detection_confidence=0.3,
         min_hand_presence_confidence=0.3,
@@ -73,123 +95,113 @@ def _create_landmarker():
     return vision.HandLandmarker.create_from_options(options)
 
 
-def _open_camera():
-    backends = (
-        ("DirectShow", cv2.CAP_DSHOW),
-        ("Media Foundation", cv2.CAP_MSMF),
-        ("automatic", None),
-    )
+def _get_landmarker():
+    global hand_landmarker
+    if hand_landmarker is None:
+        hand_landmarker = _create_landmarker()
+    return hand_landmarker
 
-    for backend_name, backend in backends:
-        try:
-            new_camera = (
-                cv2.VideoCapture(0)
-                if backend is None
-                else cv2.VideoCapture(0, backend)
-            )
-        except cv2.error:
-            app.logger.exception("Could not open camera with %s", backend_name)
-            continue
 
-        if new_camera.isOpened():
-            return new_camera
+def _record_player_session(session_id, now):
+    expired_sessions = [
+        player_id
+        for player_id, last_seen in player_sessions.items()
+        if now - last_seen > SESSION_IDLE_SECONDS
+    ]
+    for player_id in expired_sessions:
+        del player_sessions[player_id]
 
-        new_camera.release()
-        app.logger.warning("Camera 0 unavailable with %s", backend_name)
+    if session_id not in player_sessions and len(player_sessions) >= MAX_PLAYER_SESSIONS:
+        return False
 
-    return None
+    player_sessions[session_id] = now
+    return True
 
 
 @app.get("/health")
 def health():
-    with camera_lock:
-        camera_active = camera is not None
-    return jsonify(status="ok", camera_active=camera_active)
+    return jsonify(status="ok")
 
 
 @app.route("/start-camera", methods=["GET", "POST"])
 def start_camera():
-    global camera, landmarker, last_timestamp_ms
-
-    with camera_lock:
-        if camera is not None:
-            return jsonify(status="ok", message="Camera is already running")
-
-        new_camera = _open_camera()
-        if new_camera is None:
-            return jsonify(
-                error=(
-                    "Could not open the camera. Check Windows camera privacy "
-                    "settings and close other apps that may be using it."
-                )
-            ), 503
-
-        try:
-            new_landmarker = _create_landmarker()
-        except Exception:
-            new_camera.release()
-            app.logger.exception("Could not initialize the hand tracker")
-            return jsonify(error="Could not initialize the hand tracker"), 500
-
-        camera = new_camera
-        landmarker = new_landmarker
-        last_timestamp_ms = 0
-
-    return jsonify(status="ok", message="Camera started")
-
-
-@app.get("/hand-position")
-def hand_position():
-    global last_timestamp_ms
-
-    with camera_lock:
-        if camera is None or landmarker is None:
-            return jsonify(error="Camera is not running"), 503
-
-        success, frame = camera.read()
-        if not success or frame is None:
-            return jsonify(error="Could not read a frame from the camera"), 503
-
-        frame = cv2.flip(frame, 1)
-        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        timestamp_ms = max(time.monotonic_ns() // 1_000_000, last_timestamp_ms + 1)
-        last_timestamp_ms = timestamp_ms
-
-        try:
-            result = landmarker.detect_for_video(
-                mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame),
-                timestamp_ms,
-            )
-        except Exception:
-            app.logger.exception("Hand landmark detection failed")
-            return jsonify(error="Hand landmark detection failed"), 500
-
-    if not result.hand_landmarks:
-        return jsonify(detected=False)
-
-    return jsonify(detected=True, x=float(result.hand_landmarks[0][8].x))
+    return jsonify(
+        error="Camera access is handled by each player's browser, not the server."
+    ), 410
 
 
 @app.route("/stop-camera", methods=["GET", "POST"])
 def stop_camera():
-    global camera, landmarker
+    return jsonify(
+        status="ok",
+        message="Camera capture is managed in each player's browser.",
+    )
 
-    with camera_lock:
-        active_landmarker = landmarker
-        active_camera = camera
-        landmarker = None
-        camera = None
+
+@app.post("/hand-position")
+def hand_position():
+    global hand_landmarker
+
+    session_header = request.headers.get("X-Session-ID", "")
+    try:
+        session_id = str(uuid.UUID(session_header))
+    except (ValueError, AttributeError):
+        return jsonify(error="A valid X-Session-ID UUID header is required"), 400
+
+    if request.mimetype != "image/jpeg":
+        return jsonify(error="Send a JPEG camera frame with Content-Type image/jpeg"), 415
+
+    frame_bytes = request.get_data(cache=False)
+    if not frame_bytes:
+        return jsonify(error="The camera frame is empty"), 400
+
+    frame = cv2.imdecode(
+        np.frombuffer(frame_bytes, dtype=np.uint8),
+        cv2.IMREAD_COLOR,
+    )
+    if frame is None:
+        return jsonify(error="The camera frame is not a valid JPEG image"), 400
+
+    height, width = frame.shape[:2]
+    if width > MAX_FRAME_WIDTH or height > MAX_FRAME_HEIGHT:
+        return jsonify(
+            error=f"Camera frames must be no larger than {MAX_FRAME_WIDTH}x{MAX_FRAME_HEIGHT}"
+        ), 413
+
+    frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    now = time.monotonic()
+    with hand_lock:
+        if not _record_player_session(session_id, now):
+            return jsonify(error="Too many active hand-tracking sessions"), 429
 
         try:
-            if active_landmarker is not None:
-                active_landmarker.close()
-        finally:
-            if active_camera is not None:
-                active_camera.release()
+            tracker = _get_landmarker()
+            result = tracker.detect(
+                mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_rgb)
+            )
+        except Exception:
+            app.logger.exception("MediaPipe hand detection failed")
+            return jsonify(error="Hand detection failed on the backend"), 500
 
-    return jsonify(status="ok", message="Camera stopped")
+    if not result.hand_landmarks:
+        return jsonify(detected=False, session_id=session_id)
+
+    return jsonify(
+        detected=True,
+        x=float(result.hand_landmarks[0][8].x),
+        session_id=session_id,
+    )
+
+
+@app.errorhandler(413)
+def request_too_large(_error):
+    return jsonify(error="Camera frame is too large"), 413
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    app.run(host="127.0.0.1", port=5000, threaded=True)
+    app.run(
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "5000")),
+        threaded=True,
+    )
